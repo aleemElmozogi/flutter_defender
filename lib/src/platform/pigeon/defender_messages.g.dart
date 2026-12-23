@@ -374,6 +374,30 @@ class DefenderHostApi {
     );
   }
 
+  Future<void> setCaptureBackdrop(
+    Uint8List? rgba,
+    int width,
+    int height,
+  ) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.flutter_defender.DefenderHostApi.setCaptureBackdrop$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[rgba, width, height],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+  }
+
   Future<NativeRuntimeState> getRuntimeState() async {
     final pigeonVar_channelName =
         'dev.flutter.pigeon.flutter_defender.DefenderHostApi.getRuntimeState$pigeonVar_messageChannelSuffix';

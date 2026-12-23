@@ -16,10 +16,35 @@ private final class IosSecureSurfaceTextField: UITextField {
   }
 }
 
+enum IosCaptureBackdropImage {
+  static func make(rgba: Data, width: Int, height: Int) -> UIImage? {
+    guard width > 0, height > 0, rgba.count == width * height * 4,
+      let provider = CGDataProvider(data: rgba as CFData),
+      let image = CGImage(
+        width: width,
+        height: height,
+        bitsPerComponent: 8,
+        bitsPerPixel: 32,
+        bytesPerRow: width * 4,
+        space: CGColorSpaceCreateDeviceRGB(),
+        bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+        provider: provider,
+        decode: nil,
+        shouldInterpolate: true,
+        intent: .defaultIntent
+      )
+    else {
+      return nil
+    }
+    return UIImage(cgImage: image)
+  }
+}
+
 final class IosSecureSurfaceController {
   private let viewProvider: () -> UIView?
   private var secureTextField: IosSecureSurfaceTextField?
   private var pendingEnable = false
+  private var captureBackdropView: UIImageView?
   private weak var securedView: UIView?
   private weak var originalSuperview: UIView?
   private var originalIndex = 0
@@ -44,6 +69,40 @@ final class IosSecureSurfaceController {
     DispatchQueue.main.async { [weak self] in
       self?.setEnabled(enabled)
     }
+  }
+
+  /// Shows `image` behind the secure surface. The system leaves the secure
+  /// surface out of captures, so they show this view in its place. On screen it
+  /// stays hidden behind the opaque Flutter view.
+  func setCaptureBackdrop(_ image: UIImage?) {
+    guard let image else {
+      captureBackdropView?.removeFromSuperview()
+      captureBackdropView = nil
+      return
+    }
+    let backdropView = captureBackdropView ?? makeCaptureBackdropView()
+    captureBackdropView = backdropView
+    backdropView.image = image
+    attachCaptureBackdrop()
+  }
+
+  private func makeCaptureBackdropView() -> UIImageView {
+    let view = UIImageView()
+    view.contentMode = .scaleToFill
+    view.isUserInteractionEnabled = false
+    view.isAccessibilityElement = false
+    view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    return view
+  }
+
+  private func attachCaptureBackdrop() {
+    guard let captureBackdropView, let secureTextField,
+      let superview = secureTextField.superview
+    else {
+      return
+    }
+    captureBackdropView.frame = secureTextField.frame
+    superview.insertSubview(captureBackdropView, belowSubview: secureTextField)
   }
 
   /// Re-evaluates protection when the app returns to the foreground. Completes
@@ -149,12 +208,14 @@ final class IosSecureSurfaceController {
     secureContainer.addSubview(view)
     secureTextField.forwardedView = view
     _ = refreshEnabledSurface()
+    attachCaptureBackdrop()
   }
 
   private func disable() {
     guard let secureTextField else {
       return
     }
+    captureBackdropView?.removeFromSuperview()
 
     if let securedView {
       securedView.removeFromSuperview()

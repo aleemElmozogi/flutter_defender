@@ -135,6 +135,15 @@ class PigeonFlutterDefenderPlatform extends FlutterDefenderPlatform {
   }
 
   @override
+  Future<void> setCaptureBackdrop({
+    required Uint8List? rgba,
+    required int width,
+    required int height,
+  }) {
+    return _hostApi.setCaptureBackdrop(rgba, width, height);
+  }
+
+  @override
   void setCallbacks(FlutterDefenderPlatformCallbacks? callbacks) {
     DefenderFlutterApi.setUp(
       callbacks == null ? null : _DefenderFlutterApiAdapter(callbacks),

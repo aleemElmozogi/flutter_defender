@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'blur_scope.dart';
 import 'flutter_defender_messages.dart';
 import 'flutter_defender_ui_theme.dart';
 
@@ -22,7 +23,7 @@ class BlockingScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final FlutterDefenderUiTheme t = theme;
     return ColoredBox(
-      color: t.backgroundColor,
+      color: BlurScope.backgroundOf(context, t.backgroundColor),
       child: SafeArea(
         child: LayoutBuilder(
           builder: (BuildContext context, BoxConstraints constraints) {

@@ -1,29 +1,53 @@
 part of '../../flutter_defender.dart';
 
 extension _FlutterDefenderBlockingUi on FlutterDefender {
+  bool get _usesBlur =>
+      _config.protectionStyle == FlutterDefenderProtectionStyle.blur;
+
+  Widget _withBlur(Widget child, {bool compact = false}) {
+    if (!_usesBlur) {
+      return child;
+    }
+    return ClipRRect(
+      borderRadius: compact
+          ? BorderRadius.circular(_config.uiTheme.logoCardBorderRadius)
+          : BorderRadius.zero,
+      child: BackdropFilter(
+        filter: ImageFilter.blur(
+          sigmaX: _config.blurSigma,
+          sigmaY: _config.blurSigma,
+        ),
+        child: BlurScope(child: child),
+      ),
+    );
+  }
+
   Widget buildConcealmentPlaceholder(
     BuildContext context, {
     required bool compact,
     WidgetBuilder? builder,
   }) {
     if (builder != null) {
-      return builder(context);
+      return _withBlur(builder(context), compact: compact);
     }
 
-    return _wrapBlockingLocalizationScope(
-      context,
-      Builder(
-        builder: (BuildContext innerContext) {
-          return FlutterDefenderConcealmentPlaceholder(
-            title: _resolveBlockingTitle(innerContext),
-            message: _resolveBlockingMessage(
-              innerContext,
-              FlutterDefenderMessageId.protectedContentHidden,
-            ),
-            theme: _config.uiTheme,
-            compact: compact,
-          );
-        },
+    return _withBlur(
+      compact: compact,
+      _wrapBlockingLocalizationScope(
+        context,
+        Builder(
+          builder: (BuildContext innerContext) {
+            return FlutterDefenderConcealmentPlaceholder(
+              title: _resolveBlockingTitle(innerContext),
+              message: _resolveBlockingMessage(
+                innerContext,
+                FlutterDefenderMessageId.protectedContentHidden,
+              ),
+              theme: _config.uiTheme,
+              compact: compact,
+            );
+          },
+        ),
       ),
     );
   }
@@ -35,35 +59,37 @@ extension _FlutterDefenderBlockingUi on FlutterDefender {
       return const SizedBox.shrink();
     }
 
-    return _wrapBlockingLocalizationScope(
-      context,
-      Stack(
-        fit: StackFit.expand,
-        children: <Widget>[
-          const ModalBarrier(dismissible: false, color: Colors.transparent),
-          Builder(
-            builder: (BuildContext innerContext) {
-              final String message = _resolveBlockingMessage(
-                innerContext,
-                messageId,
-              );
-              final Widget Function(String message)? customBuilder =
-                  _config.blockingScreenBuilder;
-              if (customBuilder != null) {
-                return AbsorbPointer(child: customBuilder(message));
-              }
-              final String? explicitTitle =
-                  _config.blockingTitleResolver != null
-                  ? _resolveBlockingTitle(innerContext)
-                  : null;
-              return BlockingScreen(
-                title: explicitTitle,
-                message: message,
-                theme: _config.uiTheme,
-              );
-            },
-          ),
-        ],
+    return _withBlur(
+      _wrapBlockingLocalizationScope(
+        context,
+        Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            const ModalBarrier(dismissible: false, color: Colors.transparent),
+            Builder(
+              builder: (BuildContext innerContext) {
+                final String message = _resolveBlockingMessage(
+                  innerContext,
+                  messageId,
+                );
+                final Widget Function(String message)? customBuilder =
+                    _config.blockingScreenBuilder;
+                if (customBuilder != null) {
+                  return AbsorbPointer(child: customBuilder(message));
+                }
+                final String? explicitTitle =
+                    _config.blockingTitleResolver != null
+                    ? _resolveBlockingTitle(innerContext)
+                    : null;
+                return BlockingScreen(
+                  title: explicitTitle,
+                  message: message,
+                  theme: _config.uiTheme,
+                );
+              },
+            ),
+          ],
+        ),
       ),
     );
   }

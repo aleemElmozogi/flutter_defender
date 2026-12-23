@@ -19,6 +19,8 @@ extension _FlutterDefenderInit on FlutterDefender {
     required VoidCallback? onProxyOrVpnDetected,
     required VoidCallback? onTamperingDetected,
     required FlutterDefenderUiTheme uiTheme,
+    required FlutterDefenderProtectionStyle protectionStyle,
+    required double blurSigma,
     required Locale? blockingLocale,
     required String Function(BuildContext context, FlutterDefenderMessageId id)?
     messageResolver,
@@ -45,6 +47,8 @@ extension _FlutterDefenderInit on FlutterDefender {
         onProxyOrVpnDetected: onProxyOrVpnDetected,
         onTamperingDetected: onTamperingDetected,
         uiTheme: uiTheme,
+        protectionStyle: protectionStyle,
+        blurSigma: blurSigma,
         blockingLocale: blockingLocale,
         messageResolver: messageResolver,
         blockingTitleResolver: blockingTitleResolver,

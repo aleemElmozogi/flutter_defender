@@ -37,7 +37,7 @@ class FlutterDefenderConcealmentPlaceholder extends StatelessWidget {
 
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: theme.cardColor,
+        color: BlurScope.backgroundOf(context, theme.cardColor),
         borderRadius: BorderRadius.circular(theme.logoCardBorderRadius),
         border: Border.all(color: theme.cardBorderColor),
       ),
@@ -90,6 +90,11 @@ abstract class _FlutterDefenderGuardState<T extends StatefulWidget>
   bool _guardWanted = false;
   Future<void>? _guardSync;
   bool? _lastShouldGuard;
+
+  /// Always shown; its child is empty until the screen has to be covered, as
+  /// the controller must not change during build.
+  final OverlayPortalController _fullScreenCover = OverlayPortalController()
+    ..show();
 
   FlutterDefender get defender => FlutterDefender.instance;
 
@@ -191,7 +196,8 @@ abstract class _FlutterDefenderGuardState<T extends StatefulWidget>
           child: ExcludeSemantics(
             excluding: concealContent,
             child: Opacity(
-              opacity: concealContent ? 0 : 1,
+              // The blur is drawn from the content below it.
+              opacity: concealContent && !defender._usesBlur ? 0 : 1,
               child: guardedChild,
             ),
           ),
@@ -199,22 +205,45 @@ abstract class _FlutterDefenderGuardState<T extends StatefulWidget>
         final bool showPlaceholder =
             concealContent &&
             (!showsBlockingOverlay || !defender.hasBlockingOverlay);
+        final Widget? cover = showPlaceholder
+            ? AbsorbPointer(
+                child: defender.buildConcealmentPlaceholder(
+                  context,
+                  compact: !showsBlockingOverlay,
+                  builder: concealmentBuilder,
+                ),
+              )
+            : showsBlockingOverlay && defender.hasBlockingOverlay
+            ? defender.buildBlockingOverlay(context)
+            : null;
+        // A blur that ends at the guard's edges leaves a visible frame when the
+        // guard sits inside page padding or below an app bar. Covering the
+        // screen while protection is still starting would flash over the route
+        // transition, so that short step stays within the guard.
+        final bool canCoverScreen =
+            defender._usesBlur &&
+            showsBlockingOverlay &&
+            Overlay.maybeOf(context, rootOverlay: true) != null;
+        final bool coverScreen =
+            canCoverScreen &&
+            _registrationReady &&
+            defender._runtime.protectionReady;
         return Stack(
           fit: StackFit.passthrough,
           children: <Widget>[
             protectedChild,
-            if (showPlaceholder)
+            if (cover != null && !coverScreen) Positioned.fill(child: cover),
+            if (canCoverScreen)
               Positioned.fill(
-                child: AbsorbPointer(
-                  child: defender.buildConcealmentPlaceholder(
-                    context,
-                    compact: !showsBlockingOverlay,
-                    builder: concealmentBuilder,
-                  ),
+                key: const ValueKey<String>('fullScreenCover'),
+                child: OverlayPortal(
+                  overlayLocation: OverlayChildLocation.rootOverlay,
+                  controller: _fullScreenCover,
+                  overlayChildBuilder: (_) => coverScreen && cover != null
+                      ? cover
+                      : const SizedBox.shrink(),
                 ),
               ),
-            if (showsBlockingOverlay && defender.hasBlockingOverlay)
-              Positioned.fill(child: defender.buildBlockingOverlay(context)),
           ],
         );
       },

@@ -120,6 +120,9 @@ direct Keystore-backed AES-GCM implementation before removing it.
 | Android overlays | Mitigation-based hardening; no claim of detecting every hostile overlay |
 | Android screenshots | `FLAG_SECURE` protects the activity window, not one Dart subtree |
 | iOS screenshots | The screenshot notification arrives after capture |
+| Blur style | Shows rough shapes and colors. Android platform views, such as web views and maps, are not blurred, so use the solid style for them |
+| Blur style, iOS captures | Shows a small blurred copy refreshed at most twice a second, so it can lag behind the page. Platform views are missing from it |
+| Blur style, Android captures | Stay black; `FLAG_SECURE` cannot show other content |
 | iOS secure rendering | Uses a secure text-entry backed surface and should be validated on real devices for supported iOS releases |
 | iOS overlays | Uses privacy concealment on focus loss, not hostile-overlay detection |
 | Emulator policy | Release-only and enforced on guarded screens, or at Android launch when the optional native guard is configured |

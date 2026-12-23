@@ -386,6 +386,7 @@ class DefenderMessagesPigeonCodec: FlutterStandardMessageCodec, @unchecked Senda
 /// Generated protocol from Pigeon that represents a handler of messages from Flutter.
 protocol DefenderHostApi {
   func setProtectionState(secureActive: Bool, overlayHardeningActive: Bool) throws
+  func setCaptureBackdrop(rgba: FlutterStandardTypedData?, width: Int64, height: Int64) throws
   func getRuntimeState() throws -> NativeRuntimeState
   func getAdvancedSecuritySignals(completion: @escaping (Result<AdvancedSecuritySignals, Error>) -> Void)
   func preparePlayIntegrity(cloudProjectNumber: Int64, completion: @escaping (Result<Void, Error>) -> Void)
@@ -424,6 +425,23 @@ class DefenderHostApiSetup {
       }
     } else {
       setProtectionStateChannel.setMessageHandler(nil)
+    }
+    let setCaptureBackdropChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.flutter_defender.DefenderHostApi.setCaptureBackdrop\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      setCaptureBackdropChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let rgbaArg: FlutterStandardTypedData? = nilOrValue(args[0])
+        let widthArg = args[1] as! Int64
+        let heightArg = args[2] as! Int64
+        do {
+          try api.setCaptureBackdrop(rgba: rgbaArg, width: widthArg, height: heightArg)
+          reply(wrapResult(nil))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      setCaptureBackdropChannel.setMessageHandler(nil)
     }
     let getRuntimeStateChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.flutter_defender.DefenderHostApi.getRuntimeState\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
