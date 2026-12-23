@@ -1548,6 +1548,27 @@ void main() {
     );
   }
 
+  testWidgets('blocking screen text is styled without a Material ancestor', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(home: BlockingScreen(message: 'message', title: 'title')),
+    );
+    for (final String text in <String>['title', 'message']) {
+      final TextStyle style = tester
+          .widget<RichText>(
+            find.descendant(
+              of: find.text(text),
+              matching: find.byType(RichText),
+            ),
+          )
+          .text
+          .style!;
+      expect(style.decoration, isNot(TextDecoration.underline));
+      expect(style.fontFamily, isNot('monospace'));
+    }
+  });
+
   group('protection style', () {
     Future<void> pumpGuard(WidgetTester tester, {Widget? guard}) async {
       await tester.pumpWidget(
