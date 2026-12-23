@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Added `protectionStyle` and `blurSigma` to `FlutterDefender.init`. The `blur` style covers guarded content with a strong blur instead of a solid color, and iOS captures show a blurred copy of the screen instead of black. Android captures stay black. The default remains `solid`.
+- Added `FlutterDefenderPlatform.setCaptureBackdrop`. Classes that `implement` the platform interface instead of extending it must add this method.
+
+### Fixed
+
+- `BlockingScreen` no longer shows yellow underlines and a fallback font when a guard wraps a whole page outside any `Material` or `Scaffold`.
+
 ## [0.8.0] - 2026-11-04
 
 ### Added

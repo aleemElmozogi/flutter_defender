@@ -401,6 +401,7 @@ private open class DefenderMessagesPigeonCodec : StandardMessageCodec() {
 /** Generated interface from Pigeon that represents a handler of messages from Flutter. */
 interface DefenderHostApi {
   fun setProtectionState(secureActive: Boolean, overlayHardeningActive: Boolean)
+  fun setCaptureBackdrop(rgba: ByteArray?, width: Long, height: Long)
   fun getRuntimeState(): NativeRuntimeState
   fun getAdvancedSecuritySignals(callback: (Result<AdvancedSecuritySignals>) -> Unit)
   fun preparePlayIntegrity(cloudProjectNumber: Long, callback: (Result<Unit>) -> Unit)
@@ -435,6 +436,26 @@ interface DefenderHostApi {
             val overlayHardeningActiveArg = args[1] as Boolean
             val wrapped: List<Any?> = try {
               api.setProtectionState(secureActiveArg, overlayHardeningActiveArg)
+              listOf(null)
+            } catch (exception: Throwable) {
+              DefenderMessagesPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.flutter_defender.DefenderHostApi.setCaptureBackdrop$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val rgbaArg = args[0] as ByteArray?
+            val widthArg = args[1] as Long
+            val heightArg = args[2] as Long
+            val wrapped: List<Any?> = try {
+              api.setCaptureBackdrop(rgbaArg, widthArg, heightArg)
               listOf(null)
             } catch (exception: Throwable) {
               DefenderMessagesPigeonUtils.wrapError(exception)

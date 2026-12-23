@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:collection';
 import 'dart:isolate';
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -14,8 +15,11 @@ import 'src/core/flutter_defender_runtime_state.dart';
 import 'src/native/flutter_defender_native.dart';
 import 'src/platform/pigeon/defender_messages.g.dart' as pigeon;
 import 'src/ui/blocking_screen.dart';
+import 'src/ui/blur_scope.dart';
+import 'src/ui/capture_backdrop.dart';
 import 'src/ui/flutter_defender_message_id.dart';
 import 'src/ui/flutter_defender_messages.dart';
+import 'src/ui/flutter_defender_protection_style.dart';
 import 'src/ui/flutter_defender_ui_theme.dart';
 
 export 'flutter_defender_localization_support.dart';
@@ -25,6 +29,7 @@ export 'src/network/flutter_defender_request_signer.dart';
 export 'src/ui/blocking_screen.dart';
 export 'src/ui/flutter_defender_message_id.dart';
 export 'src/ui/flutter_defender_messages.dart';
+export 'src/ui/flutter_defender_protection_style.dart';
 export 'src/ui/flutter_defender_ui_theme.dart';
 
 part 'src/ui/flutter_defender_blocking_ui.dart';
@@ -83,6 +88,8 @@ class _PendingInitRequest {
     required this.onProxyOrVpnDetected,
     required this.onTamperingDetected,
     required this.uiTheme,
+    required this.protectionStyle,
+    required this.blurSigma,
     required this.blockingLocale,
     required this.messageResolver,
     required this.blockingTitleResolver,
@@ -106,6 +113,8 @@ class _PendingInitRequest {
   final VoidCallback? onProxyOrVpnDetected;
   final VoidCallback? onTamperingDetected;
   final FlutterDefenderUiTheme uiTheme;
+  final FlutterDefenderProtectionStyle protectionStyle;
+  final double blurSigma;
   final Locale? blockingLocale;
   final String Function(BuildContext context, FlutterDefenderMessageId id)?
   messageResolver;
@@ -129,6 +138,11 @@ class FlutterDefender with WidgetsBindingObserver implements Listenable {
   final LinkedHashMap<Object, _GuardBinding> _activeGuards =
       LinkedHashMap<Object, _GuardBinding>();
   final _DefenderNotifier _notifier = _DefenderNotifier();
+  late final CaptureBackdropController _captureBackdrop =
+      CaptureBackdropController(
+        (Uint8List? rgba, int width, int height) => _platform
+            .setCaptureBackdrop(rgba: rgba, width: width, height: height),
+      );
 
   FlutterDefenderConfig _config = const FlutterDefenderConfig();
   Future<void>? _initFuture;
@@ -179,6 +193,14 @@ class FlutterDefender with WidgetsBindingObserver implements Listenable {
   /// still run, but on Android overlay violations and window focus changes are
   /// not reported while it is on. It is opt-in, defaults to `false` in every
   /// build mode, and should not be enabled in production builds.
+  /// Set [protectionStyle] to [FlutterDefenderProtectionStyle.blur] to cover
+  /// guarded content with a blur instead of a solid color. [BlockingScreen]
+  /// becomes translucent on top of it, also when returned from a custom builder;
+  /// other custom builders must leave their background transparent. iOS captures
+  /// then show a blurred copy of the screen; Android captures stay black. The
+  /// strength is [blurSigma] in logical pixels, at least 15. Lower values throw
+  /// an [ArgumentError]. A blur still shows rough shapes and colors, so keep the
+  /// default solid style when the layout itself is sensitive.
   Future<void> init({
     int otpBackgroundTimeoutSeconds = 60,
     int? authenticatedBackgroundTimeoutSeconds,
@@ -202,6 +224,9 @@ class FlutterDefender with WidgetsBindingObserver implements Listenable {
     VoidCallback? onProxyOrVpnDetected,
     VoidCallback? onTamperingDetected,
     FlutterDefenderUiTheme uiTheme = FlutterDefenderUiTheme.defaults,
+    FlutterDefenderProtectionStyle protectionStyle =
+        FlutterDefenderProtectionStyle.solid,
+    double blurSigma = FlutterDefenderConfig.defaultBlurSigma,
     Locale? blockingLocale,
     String Function(BuildContext context, FlutterDefenderMessageId id)?
     messageResolver,
@@ -236,6 +261,8 @@ class FlutterDefender with WidgetsBindingObserver implements Listenable {
       onProxyOrVpnDetected: onProxyOrVpnDetected,
       onTamperingDetected: onTamperingDetected,
       uiTheme: uiTheme,
+      protectionStyle: protectionStyle,
+      blurSigma: blurSigma,
       blockingLocale: blockingLocale,
       messageResolver: messageResolver,
       blockingTitleResolver: blockingTitleResolver,
@@ -282,6 +309,8 @@ class FlutterDefender with WidgetsBindingObserver implements Listenable {
             onProxyOrVpnDetected: request.onProxyOrVpnDetected,
             onTamperingDetected: request.onTamperingDetected,
             uiTheme: request.uiTheme,
+            protectionStyle: request.protectionStyle,
+            blurSigma: request.blurSigma,
             blockingLocale: request.blockingLocale,
             messageResolver: request.messageResolver,
             blockingTitleResolver: request.blockingTitleResolver,
@@ -438,5 +467,19 @@ class FlutterDefender with WidgetsBindingObserver implements Listenable {
     _notifyListeners();
   }
 
-  void _notifyListeners() => _notifier.emit();
+  /// Only iOS can show something other than black in place of secured content.
+  void _syncCaptureBackdrop() {
+    if (defaultTargetPlatform == TargetPlatform.iOS &&
+        _usesBlur &&
+        _runtime.nativeProtectionActive) {
+      _captureBackdrop.start(blurSigma: _config.blurSigma);
+    } else {
+      _captureBackdrop.stop();
+    }
+  }
+
+  void _notifyListeners() {
+    _syncCaptureBackdrop();
+    _notifier.emit();
+  }
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../ui/flutter_defender_message_id.dart';
+import '../ui/flutter_defender_protection_style.dart';
 import '../ui/flutter_defender_ui_theme.dart';
 
 class FlutterDefenderConfig {
@@ -22,6 +23,8 @@ class FlutterDefenderConfig {
     this.onProxyOrVpnDetected,
     this.onTamperingDetected,
     this.uiTheme = FlutterDefenderUiTheme.defaults,
+    this.protectionStyle = FlutterDefenderProtectionStyle.solid,
+    this.blurSigma = defaultBlurSigma,
     this.blockingLocale,
     this.messageResolver,
     this.blockingTitleResolver,
@@ -45,6 +48,9 @@ class FlutterDefenderConfig {
     required VoidCallback? onProxyOrVpnDetected,
     required VoidCallback? onTamperingDetected,
     FlutterDefenderUiTheme uiTheme = FlutterDefenderUiTheme.defaults,
+    FlutterDefenderProtectionStyle protectionStyle =
+        FlutterDefenderProtectionStyle.solid,
+    double blurSigma = defaultBlurSigma,
     Locale? blockingLocale,
     String Function(BuildContext context, FlutterDefenderMessageId id)?
     messageResolver,
@@ -58,6 +64,13 @@ class FlutterDefenderConfig {
       authenticatedBackgroundTimeoutSeconds,
       'authenticatedBackgroundTimeoutSeconds',
     );
+    if (!blurSigma.isFinite || blurSigma < minimumBlurSigma) {
+      throw ArgumentError.value(
+        blurSigma,
+        'blurSigma',
+        'must be finite and at least $minimumBlurSigma to hide content',
+      );
+    }
     return FlutterDefenderConfig(
       otpBackgroundTimeoutSeconds: otpBackgroundTimeoutSeconds,
       authenticatedBackgroundTimeoutSeconds:
@@ -77,11 +90,18 @@ class FlutterDefenderConfig {
       onProxyOrVpnDetected: onProxyOrVpnDetected,
       onTamperingDetected: onTamperingDetected,
       uiTheme: uiTheme,
+      protectionStyle: protectionStyle,
+      blurSigma: blurSigma,
       blockingLocale: blockingLocale,
       messageResolver: messageResolver,
       blockingTitleResolver: blockingTitleResolver,
     );
   }
+
+  static const double defaultBlurSigma = 30;
+
+  /// Weaker blurs can leave large text readable.
+  static const double minimumBlurSigma = 15;
 
   final int otpBackgroundTimeoutSeconds;
   final int authenticatedBackgroundTimeoutSeconds;
@@ -105,6 +125,8 @@ class FlutterDefenderConfig {
   final VoidCallback? onProxyOrVpnDetected;
   final VoidCallback? onTamperingDetected;
   final FlutterDefenderUiTheme uiTheme;
+  final FlutterDefenderProtectionStyle protectionStyle;
+  final double blurSigma;
   final Locale? blockingLocale;
   final String Function(BuildContext context, FlutterDefenderMessageId id)?
   messageResolver;

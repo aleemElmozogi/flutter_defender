@@ -40,6 +40,8 @@ class AdvancedSecuritySignals {
 abstract class DefenderHostApi {
   void setProtectionState(bool secureActive, bool overlayHardeningActive);
 
+  void setCaptureBackdrop(Uint8List? rgba, int width, int height);
+
   NativeRuntimeState getRuntimeState();
 
   @async

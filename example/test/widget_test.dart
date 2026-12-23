@@ -14,6 +14,13 @@ class _FakeFlutterDefenderPlatform
     with MockPlatformInterfaceMixin
     implements FlutterDefenderPlatform {
   @override
+  Future<void> setCaptureBackdrop({
+    required Uint8List? rgba,
+    required int width,
+    required int height,
+  }) async {}
+
+  @override
   Future<void> clearLifecycleSnapshot() async {}
 
   @override

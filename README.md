@@ -110,6 +110,8 @@ Common `init` options:
 | `enableRaspDetection` | Block on debugger or hooking signals | `false` |
 | `enableSecureStorageHelper` | Enable the optional storage API | `false` |
 | `failClosedOnPlatformError` | Keep guarded content blocked after native protection errors | `false` |
+| `protectionStyle` | Cover guarded content with a `solid` color or a strong `blur` | `solid` |
+| `blurSigma` | Blur strength in logical pixels, at least `15` | `30` |
 | `ignoreScreenBlocking` | Bypass concealment, blocking UI, and native hardening for QA/testing | `false` in every build mode |
 
 Use `ignoreScreenBlocking: true` only for QA or automated testing. It allows
@@ -117,6 +119,21 @@ screenshots and disables Android overlay hiding and obscured-touch filtering.
 Root, proxy/VPN, and tampering checks and their callbacks still run, as do
 session timeouts. Android overlay and window-focus events are not reported
 while native hardening is disabled. Keep this option off in production.
+
+With `FlutterDefenderProtectionStyle.blur`, the blocking screen and the hidden
+content placeholder blur the whole screen behind them;
+`FlutterDefenderSecureContentGuard` blurs only its own area. `BlockingScreen` turns
+translucent by itself, also inside your own builders; other custom widgets need
+a transparent background for the blur to show. iOS screenshots and recordings
+show a blurred copy of the page instead of black. Android screenshots stay
+black, because `FLAG_SECURE` makes the system blank the window. A blur still
+shows rough shapes and colors, so keep `solid` where the layout is sensitive.
+
+```dart
+await FlutterDefender.instance.init(
+  protectionStyle: FlutterDefenderProtectionStyle.blur,
+);
+```
 
 Callbacks such as `onRootDetected`, `onProxyOrVpnDetected`, and
 `onTamperingDetected` let the host app record or react to policy events. UI can
