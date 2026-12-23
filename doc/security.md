@@ -103,6 +103,9 @@ direct Keystore-backed AES-GCM implementation before removing it.
 - Android conceals guarded content during focus-only interruptions, such as
   biometric prompts, without starting background timeouts. Timeouts start when
   the activity is paused.
+- `runSystemPrompt(...)` lifts that inactive and focus-loss concealment while an
+  app-requested system prompt is open. Native screenshot protection, capture and
+  overlay blocking, and real background handling are unaffected.
 - An active `FlutterDefenderOtpGuard` pops only its OTP route after timeout.
 - An authenticated timeout calls `onLogoutRequested` while
   `setAuthenticated(true)` is active.

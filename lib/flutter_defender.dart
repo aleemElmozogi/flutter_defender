@@ -34,6 +34,7 @@ part 'src/controller/flutter_defender_init.dart';
 part 'src/controller/flutter_defender_platform_safety.dart';
 part 'src/controller/flutter_defender_policy_blocking.dart';
 part 'src/controller/flutter_defender_policy_sync.dart';
+part 'src/controller/flutter_defender_system_prompt.dart';
 
 class _GuardBinding {
   _GuardBinding({required this.type, required this.popRoute});
@@ -136,6 +137,7 @@ class FlutterDefender with WidgetsBindingObserver implements Listenable {
   _PendingInitRequest? _pendingInitRequest;
   bool _observerRegistered = false;
   int _syncGeneration = 0;
+  Object _systemPromptEpoch = Object();
   DateTime Function() _nowProvider = DateTime.now;
 
   FlutterDefenderPlatform get _platform => FlutterDefenderPlatform.instance;
@@ -325,6 +327,36 @@ class FlutterDefender with WidgetsBindingObserver implements Listenable {
     );
   }
 
+  /// Runs [prompt], which shows a system prompt such as Face ID, Touch ID, or
+  /// the Android fingerprint sheet, without blocking guarded content behind it.
+  ///
+  /// System prompts make the app inactive (iOS) or take its window focus
+  /// (Android), which otherwise conceals guarded content. Wrap the call that
+  /// shows the prompt:
+  ///
+  /// ```dart
+  /// final bool ok = await FlutterDefender.instance.runSystemPrompt(
+  ///   () => LocalAuthentication().authenticate(localizedReason: 'Sign in'),
+  /// );
+  /// ```
+  ///
+  /// Only the inactive, focus, and foreground checks are relaxed. Screenshot
+  /// and recording protection, overlay hardening, and device-risk checks stay
+  /// active. Normal concealment returns shortly after the prompt closes, even
+  /// if [prompt] is still running, or at once if the app is backgrounded.
+  ///
+  /// While the prompt is showing, content is also not concealed for other
+  /// inactive states, such as the iOS app switcher, so wrap only calls that
+  /// actually show a system prompt.
+  Future<T> runSystemPrompt<T>(Future<T> Function() prompt) async {
+    final Object session = _beginSystemPrompt();
+    try {
+      return await prompt();
+    } finally {
+      _endSystemPrompt(session);
+    }
+  }
+
   /// Writes a value using the optional native secure-storage helper.
   Future<void> secureWrite({required String key, required String value}) async {
     if (!_config.enableSecureStorageHelper) {
@@ -392,6 +424,7 @@ class FlutterDefender with WidgetsBindingObserver implements Listenable {
     );
     unawaited(_safeClearLifecycleSnapshot());
     _runtime.reset();
+    _systemPromptEpoch = Object();
     _initFuture = null;
     _isDrainingInit = false;
     _pendingInitRequest = null;
@@ -409,8 +442,10 @@ class FlutterDefender with WidgetsBindingObserver implements Listenable {
         _setInactivePrivacyShield(active: _shouldShieldOnInactive);
         break;
       case AppLifecycleState.hidden:
+        _revokeSystemPromptTrust();
         break;
       case AppLifecycleState.paused:
+        _revokeSystemPromptTrust();
         _setInactivePrivacyShield(active: false);
         final int nowMs = _nowProvider().millisecondsSinceEpoch;
         _runtime
@@ -435,6 +470,7 @@ class FlutterDefender with WidgetsBindingObserver implements Listenable {
       return;
     }
     _runtime.inactivePrivacyShieldActive = active;
+    _updateSystemPromptTrust();
     _notifyListeners();
   }
 

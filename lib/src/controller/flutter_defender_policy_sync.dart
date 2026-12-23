@@ -296,6 +296,7 @@ extension _FlutterDefenderPolicySync on FlutterDefender {
       return;
     }
     _runtime.windowFocusConcealActive = concealActive;
+    _updateSystemPromptTrust();
     _notifyListeners();
   }
 
@@ -306,10 +307,14 @@ extension _FlutterDefenderPolicySync on FlutterDefender {
       _runtime
         ..overlayViolationActive = false
         ..windowFocusConcealActive = false;
+      _updateSystemPromptTrust();
       unawaited(_handleAppResumed());
       return;
     }
-    if (wasForeground) {
+    _updateSystemPromptTrust();
+    // A trusted prompt only deactivates the app. If the app really goes to the
+    // background, the paused lifecycle state records the timestamp instead.
+    if (wasForeground && !_runtime.systemPromptTrusted) {
       final int nowMs = _nowProvider().millisecondsSinceEpoch;
       _runtime
         ..pausedAtMs = nowMs

@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Added `FlutterDefender.runSystemPrompt(...)`. Wrap calls that show Face ID, Touch ID, or the Android fingerprint sheet so guarded content behind the prompt is not concealed or replaced by the blocking screen. Screenshot, recording, overlay, and device-risk protection stay active, and normal concealment returns once the prompt closes or the app is backgrounded.
+
 ## [0.8.0] - 2026-11-04
 
 ### Added

@@ -641,6 +641,223 @@ void main() {
     variant: TargetPlatformVariant.only(TargetPlatform.android),
   );
 
+  group('runSystemPrompt', () {
+    Future<void> pumpGuard(
+      WidgetTester tester, {
+      VoidCallback? onLogoutRequested,
+    }) async {
+      defender.dispose();
+      defender = FlutterDefender.instance;
+      await defender.init(
+        authenticatedBackgroundTimeoutSeconds: 1,
+        ignoreScreenBlocking: false,
+        onLogoutRequested: onLogoutRequested,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: FlutterDefenderSensitiveGuard(
+            placeholderBuilder: (_) => const Text('hidden'),
+            child: const Scaffold(body: Text('secure')),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      fakePlatform.protectionCalls.clear();
+    }
+
+    // iOS reports Face ID as both a native and a Dart inactive transition.
+    void resignActive() {
+      fakePlatform.runtimeState.isForeground = false;
+      fakePlatform.emitForegroundStateChanged(false);
+      defender.didChangeAppLifecycleState(AppLifecycleState.inactive);
+    }
+
+    void becomeActive() {
+      fakePlatform.runtimeState.isForeground = true;
+      fakePlatform.emitForegroundStateChanged(true);
+      defender.didChangeAppLifecycleState(AppLifecycleState.resumed);
+    }
+
+    void expectVisible() {
+      expect(defender.hasBlockingOverlay, isFalse);
+      expect(defender.shouldConcealGuardedContent, isFalse);
+      expect(find.text('hidden'), findsNothing);
+    }
+
+    testWidgets(
+      'keeps guarded content visible behind Face ID',
+      (WidgetTester tester) async {
+        final DateTime base = DateTime(2026, 4, 12, 12);
+        var logoutCalls = 0;
+        await pumpGuard(tester, onLogoutRequested: () => logoutCalls += 1);
+        defender
+          ..debugSetNowProvider(() => base)
+          ..setAuthenticated(true);
+        final Completer<bool> prompt = Completer<bool>();
+        final Future<bool> result = defender.runSystemPrompt(
+          () => prompt.future,
+        );
+
+        resignActive();
+        await tester.pump(const Duration(seconds: 5));
+        expectVisible();
+        expect(fakePlatform.nativeSecureActive, isTrue);
+        expect(fakePlatform.protectionCalls, isEmpty);
+
+        // The result arrives before the app becomes active again.
+        prompt.complete(true);
+        expect(await result, isTrue);
+        await tester.pump(const Duration(milliseconds: 500));
+        expectVisible();
+
+        defender.debugSetNowProvider(
+          () => base.add(const Duration(seconds: 30)),
+        );
+        becomeActive();
+        await tester.pump(const Duration(seconds: 2));
+        expectVisible();
+        expect(logoutCalls, 0);
+
+        // Later interruptions are concealed as usual.
+        resignActive();
+        await tester.pump();
+        expect(defender.hasBlockingOverlay, isTrue);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+    );
+
+    testWidgets(
+      'keeps guarded content visible behind the fingerprint sheet',
+      (WidgetTester tester) async {
+        await pumpGuard(tester);
+        final Completer<void> prompt = Completer<void>();
+        final Future<void> result = defender.runSystemPrompt(
+          () => prompt.future,
+        );
+
+        fakePlatform.emitWindowFocusChanged(false);
+        await tester.pump(const Duration(seconds: 5));
+        expectVisible();
+
+        prompt.complete();
+        await result;
+        fakePlatform.emitWindowFocusChanged(true);
+        await tester.pump(const Duration(seconds: 2));
+        expectVisible();
+
+        fakePlatform.emitWindowFocusChanged(false);
+        await tester.pump();
+        expect(find.text('hidden'), findsOneWidget);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.android),
+    );
+
+    testWidgets('still blocks screenshots, recording, and overlays', (
+      WidgetTester tester,
+    ) async {
+      await pumpGuard(tester);
+      final Completer<void> prompt = Completer<void>();
+      final Future<void> result = defender.runSystemPrompt(() => prompt.future);
+      fakePlatform.emitWindowFocusChanged(false);
+
+      fakePlatform.emitScreenshot();
+      await tester.pump();
+      expect(find.text(FlutterDefenderMessages.screenshotsBlocked), findsOne);
+      await tester.pump(const Duration(seconds: 3));
+      expectVisible();
+
+      fakePlatform.emitScreenCaptureChanged(true);
+      await tester.pump();
+      expect(find.text(FlutterDefenderMessages.screenCaptureBlocked), findsOne);
+      fakePlatform.emitScreenCaptureChanged(false);
+      await tester.pump();
+      expectVisible();
+
+      fakePlatform.emitOverlayViolation();
+      await tester.pump();
+      expect(find.text(FlutterDefenderMessages.overlaysBlocked), findsOne);
+
+      expect(fakePlatform.nativeSecureActive, isTrue);
+      expect(fakePlatform.protectionCalls, isEmpty);
+      prompt.complete();
+      await result;
+      await tester.pump(const Duration(seconds: 2));
+    });
+
+    testWidgets(
+      'conceals at once when the app is backgrounded during a prompt',
+      (WidgetTester tester) async {
+        final DateTime base = DateTime(2026, 4, 12, 12);
+        var logoutCalls = 0;
+        await pumpGuard(tester, onLogoutRequested: () => logoutCalls += 1);
+        defender
+          ..debugSetNowProvider(() => base)
+          ..setAuthenticated(true);
+        final Completer<void> prompt = Completer<void>();
+        final Future<void> result = defender.runSystemPrompt(
+          () => prompt.future,
+        );
+        resignActive();
+        defender.didChangeAppLifecycleState(AppLifecycleState.hidden);
+        expect(defender.shouldConcealGuardedContent, isTrue);
+        expect(defender.hasBlockingOverlay, isTrue);
+        defender.didChangeAppLifecycleState(AppLifecycleState.paused);
+
+        defender.debugSetNowProvider(
+          () => base.add(const Duration(seconds: 30)),
+        );
+        prompt.complete();
+        await result;
+        becomeActive();
+        await tester.pumpAndSettle();
+        expect(logoutCalls, 1);
+        expect(defender.hasBlockingOverlay, isFalse);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+    );
+
+    testWidgets('stops relaxing once the prompt closes, before the call ends', (
+      WidgetTester tester,
+    ) async {
+      await pumpGuard(tester);
+      // For example a login request that follows the prompt in the same call.
+      final Completer<void> login = Completer<void>();
+      final Future<void> result = defender.runSystemPrompt(() => login.future);
+      fakePlatform.emitWindowFocusChanged(false);
+      fakePlatform.emitWindowFocusChanged(true);
+
+      // A retry prompt within the grace period is still covered.
+      await tester.pump(const Duration(milliseconds: 500));
+      fakePlatform.emitWindowFocusChanged(false);
+      await tester.pump(const Duration(seconds: 3));
+      expectVisible();
+      fakePlatform.emitWindowFocusChanged(true);
+      await tester.pump(const Duration(seconds: 2));
+
+      fakePlatform.emitWindowFocusChanged(false);
+      await tester.pump();
+      expect(find.text('hidden'), findsOneWidget);
+      login.complete();
+      await result;
+    });
+
+    testWidgets('conceals if the app stays inactive after the prompt ends', (
+      WidgetTester tester,
+    ) async {
+      await pumpGuard(tester);
+      final Completer<void> prompt = Completer<void>();
+      final Future<void> result = defender.runSystemPrompt(() => prompt.future);
+      resignActive();
+      prompt.completeError(StateError('cancelled'));
+      await expectLater(result, throwsStateError);
+      await tester.pump(const Duration(milliseconds: 500));
+      expectVisible();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(defender.hasBlockingOverlay, isTrue);
+    });
+  });
+
   testWidgets('overlay violation keeps the overlay-specific message', (
       WidgetTester tester,
       ) async {
