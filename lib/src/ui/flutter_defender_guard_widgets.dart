@@ -191,13 +191,14 @@ abstract class _FlutterDefenderGuardState<T extends StatefulWidget>
             (!_registrationReady ||
                 defender.shouldConcealGuardedContent ||
                 defender.hasBlockingOverlay);
+        final bool blurContent = _registrationReady && defender._canBlurContent;
         final Widget protectedChild = AbsorbPointer(
           absorbing: concealContent,
           child: ExcludeSemantics(
             excluding: concealContent,
             child: Opacity(
               // The blur is drawn from the content below it.
-              opacity: concealContent && !defender._usesBlur ? 0 : 1,
+              opacity: concealContent && !blurContent ? 0 : 1,
               child: guardedChild,
             ),
           ),
@@ -210,24 +211,23 @@ abstract class _FlutterDefenderGuardState<T extends StatefulWidget>
                 child: defender.buildConcealmentPlaceholder(
                   context,
                   compact: !showsBlockingOverlay,
+                  blurContent: blurContent,
                   builder: concealmentBuilder,
                 ),
               )
             : showsBlockingOverlay && defender.hasBlockingOverlay
-            ? defender.buildBlockingOverlay(context)
+            ? defender.buildBlockingOverlay(context, blurContent: blurContent)
             : null;
         // A blur that ends at the guard's edges leaves a visible frame when the
         // guard sits inside page padding or below an app bar. Covering the
         // screen while protection is still starting would flash over the route
-        // transition, so that short step stays within the guard.
+        // transition, so that short step, like the solid style, stays within the
+        // guard.
         final bool canCoverScreen =
             defender._usesBlur &&
             showsBlockingOverlay &&
             Overlay.maybeOf(context, rootOverlay: true) != null;
-        final bool coverScreen =
-            canCoverScreen &&
-            _registrationReady &&
-            defender._runtime.protectionReady;
+        final bool coverScreen = canCoverScreen && blurContent;
         return Stack(
           fit: StackFit.passthrough,
           children: <Widget>[

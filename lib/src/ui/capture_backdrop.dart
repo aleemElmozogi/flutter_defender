@@ -1,7 +1,7 @@
 import 'dart:async';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 
@@ -14,7 +14,10 @@ typedef CaptureBackdropSender =
 /// The image is already downscaled and blurred when it leaves Dart. It is
 /// refreshed only after the app draws a frame, at most once per [interval].
 class CaptureBackdropController {
-  CaptureBackdropController(this._send);
+  CaptureBackdropController(
+    this._send, {
+    @visibleForTesting Future<ui.Image?> Function()? capture,
+  }) : _captureOverride = capture;
 
   static const Duration interval = Duration(milliseconds: 500);
 
@@ -22,6 +25,7 @@ class CaptureBackdropController {
   static const double downscale = 8;
 
   final CaptureBackdropSender _send;
+  final Future<ui.Image?> Function()? _captureOverride;
 
   bool _frameCallbackRegistered = false;
   bool _active = false;
@@ -76,22 +80,29 @@ class CaptureBackdropController {
     }
     _capturing = true;
     final int generation = _generation;
+    bool refreshed = false;
     try {
-      final ui.Image? image = await _captureBlurred();
-      if (image == null) {
-        return;
-      }
-      try {
-        final ByteData? data = await image.toByteData();
-        if (data != null && generation == _generation) {
-          await _trySend(data.buffer.asUint8List(), image.width, image.height);
+      final ui.Image? image = await (_captureOverride ?? _captureBlurred)
+          .call();
+      if (image != null) {
+        try {
+          final ByteData? data = await image.toByteData();
+          if (data != null && generation == _generation) {
+            await _send(data.buffer.asUint8List(), image.width, image.height);
+            refreshed = true;
+          }
+        } finally {
+          image.dispose();
         }
-      } finally {
-        image.dispose();
       }
     } catch (_) {
-      // Without a copy, captures fall back to black.
+      // Handled below, like any other refresh without a copy.
     } finally {
+      if (!refreshed && generation == _generation) {
+        // The installed copy may show an earlier page. Without one, captures
+        // fall back to black.
+        await _trySend(null, 0, 0);
+      }
       _capturing = false;
       if (_refreshWanted) {
         _refreshWanted = false;

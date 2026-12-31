@@ -4,14 +4,29 @@ extension _FlutterDefenderBlockingUi on FlutterDefender {
   bool get _usesBlur =>
       _config.protectionStyle == FlutterDefenderProtectionStyle.blur;
 
-  Widget _withBlur(Widget child, {bool compact = false}) {
+  /// Whether content may stay painted under a blur. While native protection is
+  /// starting or has failed, only the opaque cover is safe: captures are not
+  /// blocked, and Android platform views are not blurred.
+  bool get _canBlurContent =>
+      _usesBlur &&
+      _runtime.protectionReady &&
+      _runtime.nativeProtectionActive &&
+      !_runtime.platformUnavailableBlocked;
+
+  Widget _withBlur(Widget child, {required bool blurContent}) {
     if (!_usesBlur) {
       return child;
     }
-    return ClipRRect(
-      borderRadius: compact
-          ? BorderRadius.circular(_config.uiTheme.logoCardBorderRadius)
-          : BorderRadius.zero,
+    if (!blurContent) {
+      // Custom builders made for the blur style can have no background.
+      return ColoredBox(
+        color: _config.uiTheme.backgroundColor.withValues(alpha: 1),
+        child: child,
+      );
+    }
+    // Clip to the full rectangle: rounding the blur would leave the content's
+    // corners readable, so only the decoration on top is rounded.
+    return ClipRect(
       child: BackdropFilter(
         filter: ImageFilter.blur(
           sigmaX: _config.blurSigma,
@@ -25,14 +40,15 @@ extension _FlutterDefenderBlockingUi on FlutterDefender {
   Widget buildConcealmentPlaceholder(
     BuildContext context, {
     required bool compact,
+    required bool blurContent,
     WidgetBuilder? builder,
   }) {
     if (builder != null) {
-      return _withBlur(builder(context), compact: compact);
+      return _withBlur(builder(context), blurContent: blurContent);
     }
 
     return _withBlur(
-      compact: compact,
+      blurContent: blurContent,
       _wrapBlockingLocalizationScope(
         context,
         Builder(
@@ -52,7 +68,10 @@ extension _FlutterDefenderBlockingUi on FlutterDefender {
     );
   }
 
-  Widget buildBlockingOverlay(BuildContext context) {
+  Widget buildBlockingOverlay(
+    BuildContext context, {
+    required bool blurContent,
+  }) {
     final FlutterDefenderMessageId? messageId =
         _runtime.blockingMessageId.value;
     if (messageId == null) {
@@ -60,6 +79,7 @@ extension _FlutterDefenderBlockingUi on FlutterDefender {
     }
 
     return _withBlur(
+      blurContent: blurContent,
       _wrapBlockingLocalizationScope(
         context,
         Stack(

@@ -128,6 +128,8 @@ a transparent background for the blur to show. iOS screenshots and recordings
 show a blurred copy of the page instead of black. Android screenshots stay
 black, because `FLAG_SECURE` makes the system blank the window. A blur still
 shows rough shapes and colors, so keep `solid` where the layout is sensitive.
+Until native protection is active, or if it fails, content is hidden behind an
+opaque cover instead of the blur.
 
 ```dart
 await FlutterDefender.instance.init(
