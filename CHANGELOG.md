@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `BlockingScreen` no longer shows yellow underlines and a fallback font when a guard wraps a whole page outside any `Material` or `Scaffold`.
+- iOS VoiceOver can reach the content of guarded screens again. The secure surface no longer reports itself as a single accessibility element.
 
 ## [0.8.0] - 2026-11-04
 

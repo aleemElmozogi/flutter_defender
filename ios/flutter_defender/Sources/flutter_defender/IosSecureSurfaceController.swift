@@ -7,6 +7,18 @@ private final class IosSecureSurfaceTextField: UITextField {
     false
   }
 
+  // A text field is one accessibility element, which hides everything inside it
+  // from VoiceOver. Act as a plain container and expose the Flutter view.
+  override var isAccessibilityElement: Bool {
+    get { false }
+    set {}
+  }
+
+  override var accessibilityElements: [Any]? {
+    get { forwardedView.map { [$0] } }
+    set {}
+  }
+
   override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
     guard let forwardedView else {
       return nil
