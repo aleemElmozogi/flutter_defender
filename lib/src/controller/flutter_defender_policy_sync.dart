@@ -301,6 +301,10 @@ extension _FlutterDefenderPolicySync on FlutterDefender {
   }
 
   void _recordBackgrounded() {
+    // One pause can be reported more than once; time counts from the first.
+    if (_runtime.pausedAtMs != null) {
+      return;
+    }
     final int nowMs = _nowProvider().millisecondsSinceEpoch;
     _runtime
       ..pausedAtMs = nowMs

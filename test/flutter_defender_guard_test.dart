@@ -880,6 +880,52 @@ void main() {
     );
 
     testWidgets(
+      'a second pause signal during a prompt keeps the first background time',
+      (WidgetTester tester) async {
+        final DateTime base = DateTime(2026, 4, 12, 12);
+        void setTime(Duration elapsed) =>
+            defender.debugSetNowProvider(() => base.add(elapsed));
+        var logoutCalls = 0;
+        await pumpGuard(tester, onLogoutRequested: () => logoutCalls += 1);
+        setTime(Duration.zero);
+        defender.setAuthenticated(true);
+        final Completer<void> prompt = Completer<void>();
+        final Future<void> result = defender.runSystemPrompt(
+          () => prompt.future,
+        );
+
+        // The native pause comes first, and Flutter reports it much later.
+        fakePlatform.runtimeState.isForeground = false;
+        fakePlatform.emitForegroundStateChanged(false);
+        setTime(const Duration(seconds: 30));
+        defender
+          ..didChangeAppLifecycleState(AppLifecycleState.hidden)
+          ..didChangeAppLifecycleState(AppLifecycleState.paused);
+        expect(
+          fakePlatform.lifecycleSnapshot.lastBackgroundedAtMs,
+          base.millisecondsSinceEpoch,
+        );
+        setTime(const Duration(milliseconds: 30500));
+        becomeActive();
+        await tester.pump();
+        expect(logoutCalls, 1);
+
+        // The next short pause counts from its own start.
+        setTime(const Duration(seconds: 60));
+        fakePlatform.emitForegroundStateChanged(false);
+        setTime(const Duration(milliseconds: 60500));
+        becomeActive();
+        await tester.pump();
+        expect(logoutCalls, 1);
+
+        prompt.complete();
+        await result;
+        await tester.pump(const Duration(seconds: 2));
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.android),
+    );
+
+    testWidgets(
       'losing only focus to a prompt does not expire the session',
       (WidgetTester tester) async {
         final DateTime base = DateTime(2026, 4, 12, 12);
