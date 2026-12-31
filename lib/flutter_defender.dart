@@ -345,6 +345,12 @@ class FlutterDefender with WidgetsBindingObserver implements Listenable {
   /// active. Normal concealment returns shortly after the prompt closes, even
   /// if [prompt] is still running, or at once if the app is backgrounded.
   ///
+  /// The exception covers only the guards on screen when the call starts, so
+  /// call it once the guarded screen is built. It ends when one of those guards
+  /// leaves or another one appears, and at the latest 60 seconds after the
+  /// prompt starts. On Android, session timeouts still count from an activity
+  /// pause.
+  ///
   /// While the prompt is showing, content is also not concealed for other
   /// inactive states, such as the iOS app switcher, so wrap only calls that
   /// actually show a system prompt.
@@ -447,11 +453,7 @@ class FlutterDefender with WidgetsBindingObserver implements Listenable {
       case AppLifecycleState.paused:
         _revokeSystemPromptTrust();
         _setInactivePrivacyShield(active: false);
-        final int nowMs = _nowProvider().millisecondsSinceEpoch;
-        _runtime
-          ..pausedAtMs = nowMs
-          ..logoutTriggeredForCurrentBackground = false;
-        unawaited(_persistLifecycleSnapshot(lastBackgroundedAtMs: nowMs));
+        _recordBackgrounded();
         break;
       case AppLifecycleState.resumed:
         _setInactivePrivacyShield(active: false);

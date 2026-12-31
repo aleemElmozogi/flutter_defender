@@ -46,13 +46,14 @@ class FlutterDefenderRuntimeState {
   bool inactivePrivacyShieldActive = false;
   bool windowFocusConcealActive = false;
 
-  /// Number of `runSystemPrompt` calls whose prompt has not completed.
+  /// Number of trusted `runSystemPrompt` calls that have not completed.
   int pendingSystemPrompts = 0;
 
   /// Whether an app-requested system prompt currently explains a loss of
   /// active state or window focus.
   bool systemPromptTrusted = false;
   Timer? systemPromptSettleTimer;
+  Timer? systemPromptDeadlineTimer;
   bool logoutTriggeredForCurrentBackground = false;
   int? pausedAtMs;
   Timer? temporaryBlockingTimer;
@@ -88,6 +89,8 @@ class FlutterDefenderRuntimeState {
     cancelTimers();
     systemPromptSettleTimer?.cancel();
     systemPromptSettleTimer = null;
+    systemPromptDeadlineTimer?.cancel();
+    systemPromptDeadlineTimer = null;
     pendingSystemPrompts = 0;
     systemPromptTrusted = false;
     initialized = false;

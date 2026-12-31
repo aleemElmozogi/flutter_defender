@@ -105,7 +105,9 @@ direct Keystore-backed AES-GCM implementation before removing it.
   the activity is paused.
 - `runSystemPrompt(...)` lifts that inactive and focus-loss concealment while an
   app-requested system prompt is open. Native screenshot protection, capture and
-  overlay blocking, and real background handling are unaffected.
+  overlay blocking, and real background handling are unaffected. It ends when the
+  guards on screen change, or 60 seconds after the prompt starts. Android activity
+  pauses still start background timeouts while a prompt is open.
 - An active `FlutterDefenderOtpGuard` pops only its OTP route after timeout.
 - An authenticated timeout calls `onLogoutRequested` while
   `setAuthenticated(true)` is active.

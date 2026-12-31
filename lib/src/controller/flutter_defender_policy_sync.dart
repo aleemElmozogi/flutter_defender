@@ -300,6 +300,14 @@ extension _FlutterDefenderPolicySync on FlutterDefender {
     _notifyListeners();
   }
 
+  void _recordBackgrounded() {
+    final int nowMs = _nowProvider().millisecondsSinceEpoch;
+    _runtime
+      ..pausedAtMs = nowMs
+      ..logoutTriggeredForCurrentBackground = false;
+    unawaited(_persistLifecycleSnapshot(lastBackgroundedAtMs: nowMs));
+  }
+
   void _handleForegroundStateChanged(bool active) {
     final bool wasForeground = _runtime.isForeground;
     _runtime.isForeground = active;
@@ -312,14 +320,14 @@ extension _FlutterDefenderPolicySync on FlutterDefender {
       return;
     }
     _updateSystemPromptTrust();
-    // A trusted prompt only deactivates the app. If the app really goes to the
-    // background, the paused lifecycle state records the timestamp instead.
-    if (wasForeground && !_runtime.systemPromptTrusted) {
-      final int nowMs = _nowProvider().millisecondsSinceEpoch;
-      _runtime
-        ..pausedAtMs = nowMs
-        ..logoutTriggeredForCurrentBackground = false;
-      unawaited(_persistLifecycleSnapshot(lastBackgroundedAtMs: nowMs));
+    // On iOS a trusted prompt makes the app inactive, which is not background
+    // time; the paused lifecycle state records that. On Android this signal is a
+    // real activity pause, which Flutter may never report as paused.
+    final bool inactiveForPrompt =
+        _runtime.systemPromptTrusted &&
+        defaultTargetPlatform == TargetPlatform.iOS;
+    if (wasForeground && !inactiveForPrompt) {
+      _recordBackgrounded();
     }
     _recomputeBlockingState();
     _notifyListeners();

@@ -4,14 +4,23 @@ part of '../../flutter_defender.dart';
 /// for a follow-up prompt (for example a Face ID retry) to appear.
 const Duration _systemPromptSettleDuration = Duration(seconds: 1);
 
+/// Longest time guarded content can stay visible behind a prompt. Counted from
+/// the prompt's start; retries, focus changes, and overlapping prompts never
+/// extend it.
+const Duration _systemPromptMaxDuration = Duration(seconds: 60);
+
 extension _FlutterDefenderSystemPrompt on FlutterDefender {
   /// Returns the epoch to pass to [_endSystemPrompt], so a prompt that outlives
-  /// [FlutterDefender.dispose] cannot affect the next session.
+  /// its trust, or [FlutterDefender.dispose], cannot affect a later prompt.
   Object _beginSystemPrompt() {
     _cancelSystemPromptSettle();
     _runtime
       ..pendingSystemPrompts += 1
-      ..systemPromptTrusted = true;
+      ..systemPromptTrusted = true
+      ..systemPromptDeadlineTimer ??= Timer(
+        _systemPromptMaxDuration,
+        _revokeSystemPromptTrust,
+      );
     return _systemPromptEpoch;
   }
 
@@ -20,7 +29,7 @@ extension _FlutterDefenderSystemPrompt on FlutterDefender {
       return;
     }
     _runtime.pendingSystemPrompts -= 1;
-    if (_runtime.pendingSystemPrompts > 0 || !_runtime.systemPromptTrusted) {
+    if (_runtime.pendingSystemPrompts > 0) {
       return;
     }
     if (_runtime.isInterrupted) {
@@ -43,6 +52,10 @@ extension _FlutterDefenderSystemPrompt on FlutterDefender {
     }
   }
 
+  /// Trust belongs to the guards that were on screen when the prompt started,
+  /// so it ends when one of them leaves or another one appears.
+  void _handleGuardedScreenChanged() => _revokeSystemPromptTrust();
+
   void _startSystemPromptSettle() {
     _cancelSystemPromptSettle();
     _runtime.systemPromptSettleTimer = Timer(
@@ -61,7 +74,16 @@ extension _FlutterDefenderSystemPrompt on FlutterDefender {
     if (!_runtime.systemPromptTrusted) {
       return;
     }
-    _runtime.systemPromptTrusted = false;
+    _runtime.systemPromptDeadlineTimer?.cancel();
+    _runtime
+      ..systemPromptDeadlineTimer = null
+      ..pendingSystemPrompts = 0
+      ..systemPromptTrusted = false;
+    _systemPromptEpoch = Object();
+    if (!_runtime.isForeground && _runtime.pausedAtMs == null) {
+      // The prompt no longer explains why the app is inactive.
+      _recordBackgrounded();
+    }
     if (_runtime.isInterrupted) {
       _recomputeBlockingState();
       _notifyListeners();
