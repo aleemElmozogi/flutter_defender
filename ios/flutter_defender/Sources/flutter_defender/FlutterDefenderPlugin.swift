@@ -110,6 +110,13 @@ public final class FlutterDefenderPlugin: NSObject, FlutterPlugin, DefenderHostA
     secureSurfaceController.setEnabled(secureActive)
   }
 
+  func setCaptureBackdrop(rgba: FlutterStandardTypedData?, width: Int64, height: Int64) throws {
+    let image = rgba.flatMap {
+      IosCaptureBackdropImage.make(rgba: $0.data, width: Int(width), height: Int(height))
+    }
+    secureSurfaceController.setCaptureBackdrop(image)
+  }
+
   func getRuntimeState() throws -> NativeRuntimeState {
     NativeRuntimeState(
       isForeground: appStateProvider() == .active,

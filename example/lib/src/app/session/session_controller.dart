@@ -41,6 +41,7 @@ class SessionController extends ChangeNotifier {
       onTamperingDetected: () =>
           _addEvent('RASP tampering detection triggered'),
       uiTheme: config.uiTheme,
+      protectionStyle: config.protectionStyle,
       blockingLocale: config.blockingLocale,
       messageResolver: config.messageResolver,
       blockingTitleResolver: config.blockingTitleResolver,

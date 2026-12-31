@@ -46,6 +46,14 @@ abstract class FlutterDefenderPlatform extends PlatformInterface {
     required bool overlayHardeningActive,
   });
 
+  /// Sets the image iOS shows in captures in place of secured content, as raw
+  /// RGBA bytes. Null clears it. Platforms without support ignore the call.
+  Future<void> setCaptureBackdrop({
+    required Uint8List? rgba,
+    required int width,
+    required int height,
+  }) async {}
+
   Future<NativeRuntimeState> getRuntimeState();
 
   Future<AdvancedSecuritySignals> getAdvancedSecuritySignals();

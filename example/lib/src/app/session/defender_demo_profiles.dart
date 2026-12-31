@@ -4,6 +4,7 @@ import 'package:flutter_defender/flutter_defender.dart';
 enum DefenderDemoProfile {
   customBlocking,
   themedBlocking,
+  blurredBlocking,
   arabicBlockingLocale,
   resolverOverrides,
   foregroundCheckDisabled,
@@ -25,6 +26,7 @@ class DefenderDemoProfileConfig {
     this.clearSecureStorageOnLogout = false,
     this.blockingScreenBuilder,
     this.uiTheme = FlutterDefenderUiTheme.defaults,
+    this.protectionStyle = FlutterDefenderProtectionStyle.solid,
     this.blockingLocale,
     this.messageResolver,
     this.blockingTitleResolver,
@@ -39,6 +41,7 @@ class DefenderDemoProfileConfig {
   final bool clearSecureStorageOnLogout;
   final Widget Function(String message)? blockingScreenBuilder;
   final FlutterDefenderUiTheme uiTheme;
+  final FlutterDefenderProtectionStyle protectionStyle;
   final Locale? blockingLocale;
   final String Function(BuildContext context, FlutterDefenderMessageId id)?
   messageResolver;
@@ -50,6 +53,7 @@ extension DefenderDemoProfilePresentation on DefenderDemoProfile {
     return switch (this) {
       DefenderDemoProfile.customBlocking => 'Custom Builder',
       DefenderDemoProfile.themedBlocking => 'Theme Override',
+      DefenderDemoProfile.blurredBlocking => 'Blur Style',
       DefenderDemoProfile.arabicBlockingLocale => 'Arabic Locale',
       DefenderDemoProfile.resolverOverrides => 'Message Resolvers',
       DefenderDemoProfile.foregroundCheckDisabled => 'Foreground Check Off',
@@ -67,6 +71,8 @@ extension DefenderDemoProfilePresentation on DefenderDemoProfile {
         'Uses blockingScreenBuilder so the host owns the visible content while the plugin still owns the barrier.',
       DefenderDemoProfile.themedBlocking =>
         'Uses the default blocking screen with a custom FlutterDefenderUiTheme.',
+      DefenderDemoProfile.blurredBlocking =>
+        'Covers guarded content with a strong blur instead of a solid color.',
       DefenderDemoProfile.arabicBlockingLocale =>
         'Forces the blocking overlay into Arabic so blockingLocale can be verified without changing the app locale.',
       DefenderDemoProfile.resolverOverrides =>
@@ -92,6 +98,8 @@ extension DefenderDemoProfilePresentation on DefenderDemoProfile {
         'Open the custom blocking demo route and trigger a blocking condition.',
       DefenderDemoProfile.themedBlocking =>
         'Open a guarded route and trigger a blocking condition to see the themed default overlay.',
+      DefenderDemoProfile.blurredBlocking =>
+        'Open a guarded route and open the app switcher. On iOS, also take a screenshot and check that it is blurred.',
       DefenderDemoProfile.arabicBlockingLocale =>
         'Open a guarded route and trigger a blocking condition to confirm the overlay is rendered in Arabic.',
       DefenderDemoProfile.resolverOverrides =>
@@ -118,6 +126,9 @@ extension DefenderDemoProfilePresentation on DefenderDemoProfile {
       ),
       DefenderDemoProfile.themedBlocking => DefenderDemoProfileConfig(
         uiTheme: _themedBlockingUiTheme,
+      ),
+      DefenderDemoProfile.blurredBlocking => const DefenderDemoProfileConfig(
+        protectionStyle: FlutterDefenderProtectionStyle.blur,
       ),
       DefenderDemoProfile.arabicBlockingLocale => DefenderDemoProfileConfig(
         blockingLocale: const Locale('ar'),

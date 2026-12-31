@@ -1,11 +1,15 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_defender/flutter_defender.dart';
 import 'package:flutter_defender/flutter_defender_platform_interface.dart';
 import 'package:flutter_defender/src/platform/pigeon/defender_messages.g.dart'
 as pigeon;
 import 'package:flutter_defender/src/platform/pigeon_flutter_defender_platform.dart';
+import 'package:flutter_defender/src/ui/capture_backdrop.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
@@ -65,6 +69,18 @@ class FakeFlutterDefenderPlatform
       wasAuthenticated: false,
       activeGuardKind: pigeon.DefenderGuardKind.none,
     );
+  }
+
+  final List<(int? byteCount, int width, int height)> backdropCalls =
+      <(int?, int, int)>[];
+
+  @override
+  Future<void> setCaptureBackdrop({
+    required Uint8List? rgba,
+    required int width,
+    required int height,
+  }) async {
+    backdropCalls.add((rgba?.length, width, height));
   }
 
   @override
@@ -2000,4 +2016,537 @@ void main() {
       },
     );
   }
+
+  testWidgets('blocking screen text is styled without a Material ancestor', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(home: BlockingScreen(message: 'message', title: 'title')),
+    );
+    for (final String text in <String>['title', 'message']) {
+      final TextStyle style = tester
+          .widget<RichText>(
+            find.descendant(
+              of: find.text(text),
+              matching: find.byType(RichText),
+            ),
+          )
+          .text
+          .style!;
+      expect(style.decoration, isNot(TextDecoration.underline));
+      expect(style.fontFamily, isNot('monospace'));
+    }
+  });
+
+  group('protection style', () {
+    Future<void> pumpGuard(WidgetTester tester, {Widget? guard}) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home:
+              guard ??
+              const FlutterDefenderSensitiveGuard(
+                child: Scaffold(body: Text('secure')),
+              ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    double contentOpacity(WidgetTester tester) => tester
+        .widget<Opacity>(
+          find
+              .ancestor(of: find.text('secure'), matching: find.byType(Opacity))
+              .first,
+        )
+        .opacity;
+
+    Color blockingBackground(WidgetTester tester) => tester
+        .widget<ColoredBox>(
+          find
+              .descendant(
+                of: find.byType(BlockingScreen),
+                matching: find.byType(ColoredBox),
+              )
+              .first,
+        )
+        .color;
+
+    void expectOpaqueCover(WidgetTester tester, Finder content) {
+      final Iterable<ColoredBox> boxes = tester.widgetList<ColoredBox>(
+        find.ancestor(of: content, matching: find.byType(ColoredBox)),
+      );
+      expect(
+        boxes.any(
+          (ColoredBox box) =>
+              box.color == FlutterDefenderUiTheme.defaults.backgroundColor,
+        ),
+        isTrue,
+      );
+    }
+
+    testWidgets('solid is the default and hides content completely', (
+      WidgetTester tester,
+    ) async {
+      await pumpGuard(tester);
+      fakePlatform.emitScreenCaptureChanged(true);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(BlockingScreen), findsOneWidget);
+      expect(find.byType(BackdropFilter), findsNothing);
+      expect(contentOpacity(tester), 0);
+      expect(
+        blockingBackground(tester),
+        FlutterDefenderUiTheme.defaults.backgroundColor,
+      );
+    });
+
+    testWidgets('blur covers the blocking screen and still absorbs input', (
+      WidgetTester tester,
+    ) async {
+      int taps = 0;
+      await defender.init(protectionStyle: FlutterDefenderProtectionStyle.blur);
+      await pumpGuard(
+        tester,
+        guard: FlutterDefenderSensitiveGuard(
+          child: Scaffold(
+            body: Center(
+              child: TextButton(
+                onPressed: () => taps += 1,
+                child: const Text('secure'),
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(find.byType(BackdropFilter), findsNothing);
+
+      fakePlatform.emitScreenCaptureChanged(true);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(BlockingScreen), findsOneWidget);
+      expect(find.byType(BackdropFilter), findsOneWidget);
+      expect(
+        tester.getSize(find.byType(BackdropFilter)),
+        tester.getSize(find.byType(FlutterDefenderSensitiveGuard)),
+      );
+      expect(contentOpacity(tester), 1);
+      expect(blockingBackground(tester).a, lessThan(1));
+      await tester.tap(find.text('secure'), warnIfMissed: false);
+      expect(taps, 0);
+
+      fakePlatform.emitScreenCaptureChanged(false);
+      await tester.pumpAndSettle();
+      expect(find.byType(BackdropFilter), findsNothing);
+    });
+
+    testWidgets('blur covers the whole screen around an inset guard', (
+      WidgetTester tester,
+    ) async {
+      int backTaps = 0;
+      await defender.init(protectionStyle: FlutterDefenderProtectionStyle.blur);
+      await pumpGuard(
+        tester,
+        guard: Scaffold(
+          appBar: AppBar(
+            title: const Text('title'),
+            actions: <Widget>[
+              IconButton(
+                onPressed: () => backTaps += 1,
+                icon: const Icon(Icons.close),
+              ),
+            ],
+          ),
+          body: const Padding(
+            padding: EdgeInsets.all(24),
+            child: FlutterDefenderSensitiveGuard(
+              child: SizedBox.expand(child: Text('secure')),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.byIcon(Icons.close));
+      expect(backTaps, 1);
+
+      for (final bool blocked in <bool>[true, false]) {
+        if (blocked) {
+          fakePlatform.emitScreenCaptureChanged(true);
+        } else {
+          fakePlatform.emitWindowFocusChanged(false);
+        }
+        await tester.pumpAndSettle();
+        expect(
+          tester.getRect(find.byType(BackdropFilter)),
+          tester.getRect(find.byType(MaterialApp)),
+        );
+        await tester.tap(find.byIcon(Icons.close), warnIfMissed: false);
+        expect(backTaps, 1);
+
+        fakePlatform.emitScreenCaptureChanged(false);
+        fakePlatform.emitWindowFocusChanged(true);
+        await tester.pumpAndSettle();
+        expect(find.byType(BackdropFilter), findsNothing);
+      }
+      await tester.tap(find.byIcon(Icons.close));
+      expect(backTaps, 2);
+    });
+
+    testWidgets('blur works without an overlay above the guard', (
+      WidgetTester tester,
+    ) async {
+      await defender.init(protectionStyle: FlutterDefenderProtectionStyle.blur);
+      await tester.pumpWidget(
+        const Directionality(
+          textDirection: TextDirection.ltr,
+          child: MediaQuery(
+            data: MediaQueryData(),
+            child: FlutterDefenderSensitiveGuard(child: Text('secure')),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      fakePlatform.emitScreenCaptureChanged(true);
+      await tester.pumpAndSettle();
+      expect(find.byType(BackdropFilter), findsOneWidget);
+    });
+
+    testWidgets('blur covers the placeholder of a secure content guard', (
+      WidgetTester tester,
+    ) async {
+      await defender.init(protectionStyle: FlutterDefenderProtectionStyle.blur);
+      await pumpGuard(
+        tester,
+        guard: const Scaffold(
+          body: SizedBox(
+            height: 200,
+            child: FlutterDefenderSecureContentGuard(child: Text('secure')),
+          ),
+        ),
+      );
+      fakePlatform.emitWindowFocusChanged(false);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byType(FlutterDefenderConcealmentPlaceholder),
+        findsOneWidget,
+      );
+      expect(
+        tester.getSize(find.byType(BackdropFilter)),
+        tester.getSize(find.byType(FlutterDefenderSecureContentGuard)),
+      );
+    });
+
+    testWidgets('blur stays behind a custom blocking screen', (
+      WidgetTester tester,
+    ) async {
+      await defender.init(
+        protectionStyle: FlutterDefenderProtectionStyle.blur,
+        blockingScreenBuilder: (String message) => BlockingScreen(
+          message: message,
+          title: 'custom',
+          theme: const FlutterDefenderUiTheme(backgroundColor: Colors.white),
+        ),
+      );
+      await pumpGuard(tester);
+      fakePlatform.emitScreenCaptureChanged(true);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.descendant(
+          of: find.byType(BackdropFilter),
+          matching: find.text('custom'),
+        ),
+        findsOneWidget,
+      );
+      expect(blockingBackground(tester).a, lessThan(1));
+    });
+
+    testWidgets('blur waits for native protection before showing content', (
+      WidgetTester tester,
+    ) async {
+      await defender.init(protectionStyle: FlutterDefenderProtectionStyle.blur);
+      final Completer<void> gate = Completer<void>();
+      fakePlatform.setProtectionStateGate = gate;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: FlutterDefenderSensitiveGuard(
+            placeholderBuilder: (_) => const Text('hidden'),
+            child: const Scaffold(body: Text('secure')),
+          ),
+        ),
+      );
+      for (int i = 0; i < 3; i++) {
+        expect(contentOpacity(tester), 0);
+        expect(find.byType(BackdropFilter), findsNothing);
+        expectOpaqueCover(tester, find.text('hidden'));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(contentOpacity(tester), 1);
+      expect(find.text('hidden'), findsNothing);
+
+      fakePlatform.emitWindowFocusChanged(false);
+      await tester.pumpAndSettle();
+      expect(find.byType(BackdropFilter), findsOneWidget);
+    });
+
+    testWidgets('blur falls back to an opaque cover if protection fails', (
+      WidgetTester tester,
+    ) async {
+      for (final bool failClosed in <bool>[true, false]) {
+        await defender.init(
+          protectionStyle: FlutterDefenderProtectionStyle.blur,
+          failClosedOnPlatformError: failClosed,
+        );
+        fakePlatform.throwOnSetProtectionState = true;
+        await pumpGuard(tester);
+        if (!failClosed) {
+          expect(contentOpacity(tester), 1);
+          fakePlatform.emitScreenCaptureChanged(true);
+          await tester.pumpAndSettle();
+        }
+        expect(contentOpacity(tester), 0);
+        expect(find.byType(BackdropFilter), findsNothing);
+        expect(
+          blockingBackground(tester),
+          FlutterDefenderUiTheme.defaults.backgroundColor,
+        );
+        expectOpaqueCover(tester, find.byType(BlockingScreen));
+
+        fakePlatform.emitScreenCaptureChanged(false);
+        fakePlatform.throwOnSetProtectionState = false;
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpAndSettle();
+      }
+    });
+
+    testWidgets('fail-closed runtime state errors also use the opaque cover', (
+      WidgetTester tester,
+    ) async {
+      await defender.init(
+        protectionStyle: FlutterDefenderProtectionStyle.blur,
+        failClosedOnPlatformError: true,
+      );
+      fakePlatform.throwOnGetRuntimeState = true;
+      await pumpGuard(tester);
+      expect(find.byType(BlockingScreen), findsOneWidget);
+      expect(contentOpacity(tester), 0);
+      expect(find.byType(BackdropFilter), findsNothing);
+      fakePlatform.throwOnGetRuntimeState = false;
+    });
+
+    testWidgets('compact blur leaves no readable corner pixels', (
+      WidgetTester tester,
+    ) async {
+      const Key boundary = Key('boundary');
+      const Color marker = Color(0xFFFF0000);
+      const double size = 200;
+      await defender.init(protectionStyle: FlutterDefenderProtectionStyle.blur);
+      await pumpGuard(
+        tester,
+        guard: Center(
+          child: RepaintBoundary(
+            key: boundary,
+            child: SizedBox.square(
+              dimension: size,
+              child: FlutterDefenderSecureContentGuard(
+                child: ColoredBox(
+                  color: const Color(0xFFFFFFFF),
+                  child: Stack(
+                    children: <Widget>[
+                      for (final Alignment corner in <Alignment>[
+                        Alignment.topLeft,
+                        Alignment.topRight,
+                        Alignment.bottomLeft,
+                        Alignment.bottomRight,
+                      ])
+                        Align(
+                          alignment: corner,
+                          child: const SizedBox.square(
+                            dimension: 3,
+                            child: ColoredBox(color: marker),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      Future<List<Color>> corners() async {
+        final RenderRepaintBoundary render = tester.renderObject(
+          find.byKey(boundary),
+        );
+        return (await tester.runAsync(() async {
+          final ui.Image image = await render.toImage();
+          final ByteData data = (await image.toByteData())!;
+          image.dispose();
+          return <Color>[
+            for (final (int x, int y) in <(int, int)>[
+              (1, 1),
+              (198, 1),
+              (1, 198),
+              (198, 198),
+            ])
+              Color.fromARGB(
+                data.getUint8((y * 200 + x) * 4 + 3),
+                data.getUint8((y * 200 + x) * 4),
+                data.getUint8((y * 200 + x) * 4 + 1),
+                data.getUint8((y * 200 + x) * 4 + 2),
+              ),
+          ];
+        }))!;
+      }
+
+      expect(await corners(), everyElement(marker));
+      fakePlatform.emitWindowFocusChanged(false);
+      await tester.pumpAndSettle();
+      expect(find.byType(BackdropFilter), findsOneWidget);
+      for (final Color color in await corners()) {
+        // A 3 px marker spread over a 30 px blur is close to plain white.
+        expect(color.r - color.g, lessThan(0.1));
+      }
+    });
+
+    test('a blur too weak to hide content is rejected', () async {
+      for (final double sigma in <double>[0, 14.9, double.nan]) {
+        await expectLater(
+          defender.init(
+            protectionStyle: FlutterDefenderProtectionStyle.blur,
+            blurSigma: sigma,
+          ),
+          throwsArgumentError,
+        );
+      }
+    });
+
+    testWidgets('a failed refresh clears the previous iOS copy', (
+      WidgetTester tester,
+    ) async {
+      Future<ui.Image> image() async {
+        final ui.PictureRecorder recorder = ui.PictureRecorder();
+        Canvas(recorder).drawColor(Colors.red, BlendMode.src);
+        return recorder.endRecording().toImage(2, 2);
+      }
+
+      final List<int?> sent = <int?>[];
+      bool failSend = false;
+      Future<ui.Image?> Function() capture = image;
+      final CaptureBackdropController controller = CaptureBackdropController(
+        (Uint8List? rgba, int width, int height) async {
+          if (failSend && rgba != null) {
+            throw PlatformException(code: 'send_failure');
+          }
+          sent.add(rgba?.length);
+        },
+        capture: () => capture(),
+      );
+      Future<void> refresh() async {
+        tester.binding.scheduleFrame();
+        await tester.pump();
+        await tester.pump(CaptureBackdropController.interval);
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 100)),
+        );
+        await tester.pump();
+      }
+
+      controller.start(blurSigma: 30);
+      await refresh();
+      expect(sent.last, 16);
+
+      for (final void Function() breakRefresh in <void Function()>[
+        () => capture = () async => null,
+        () => capture = () async => throw StateError('capture failed'),
+        () => failSend = true,
+      ]) {
+        breakRefresh();
+        await refresh();
+        expect(sent.last, isNull);
+
+        capture = image;
+        failSend = false;
+        await refresh();
+        expect(sent.last, 16);
+      }
+
+      // A refresh that fails after stop must not send anything more.
+      final Completer<ui.Image?> pending = Completer<ui.Image?>();
+      capture = () => pending.future;
+      await refresh();
+      controller.stop();
+      await tester.pump();
+      final int calls = sent.length;
+      pending.complete(null);
+      await tester.pump();
+      expect(sent.last, isNull);
+      expect(sent.length, calls);
+    });
+
+    testWidgets('iOS gets a blurred copy only while a guard is active', (
+      WidgetTester tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      try {
+        await defender.init(
+          protectionStyle: FlutterDefenderProtectionStyle.blur,
+        );
+        await pumpGuard(tester);
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        // The copy is taken from a timer, so advance the clock before letting
+        // the engine finish the image.
+        await tester.pump(const Duration(milliseconds: 600));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 300)),
+        );
+        await tester.pump();
+
+        expect(fakePlatform.backdropCalls, isNotEmpty);
+        final (int? bytes, int width, int height) =
+            fakePlatform.backdropCalls.last;
+        expect((width, height), (100, 75));
+        expect(bytes, width * height * 4);
+
+        await tester.pumpWidget(const MaterialApp(home: Text('open')));
+        await tester.pumpAndSettle();
+        expect(fakePlatform.backdropCalls.last, (null, 0, 0));
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+
+    testWidgets('no copy is taken on Android or with the solid style', (
+      WidgetTester tester,
+    ) async {
+      Future<void> settle() async {
+        await pumpGuard(tester);
+        await tester.pump(const Duration(milliseconds: 600));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 100)),
+        );
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpAndSettle();
+      }
+
+      try {
+        debugDefaultTargetPlatformOverride = TargetPlatform.android;
+        await defender.init(
+          protectionStyle: FlutterDefenderProtectionStyle.blur,
+        );
+        await settle();
+        debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+        await defender.init();
+        await settle();
+        expect(fakePlatform.backdropCalls, isEmpty);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+  });
 }

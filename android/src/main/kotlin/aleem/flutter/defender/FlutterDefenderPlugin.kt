@@ -76,6 +76,9 @@ class FlutterDefenderPlugin : FlutterPlugin, ActivityAware, DefenderHostApi {
         applyProtectionState()
     }
 
+    // FLAG_SECURE always blanks captures, so Android has nothing to show here.
+    override fun setCaptureBackdrop(rgba: ByteArray?, width: Long, height: Long) = Unit
+
     override fun getRuntimeState(): NativeRuntimeState {
         return NativeRuntimeState(
             isForeground = currentForegroundState(),
