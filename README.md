@@ -96,6 +96,27 @@ FlutterDefender.instance.setAuthenticated(true);  // After login.
 FlutterDefender.instance.setAuthenticated(false); // During logout.
 ```
 
+### Biometric prompts
+
+Face ID, Touch ID, and the Android fingerprint sheet make the app inactive or
+take its window focus, which conceals guarded content. To keep a guarded login
+screen visible behind the prompt, wrap the call that shows it:
+
+```dart
+final bool ok = await FlutterDefender.instance.runSystemPrompt(
+  () => LocalAuthentication().authenticate(localizedReason: 'Sign in'),
+);
+```
+
+Screenshots and recordings stay blocked while the prompt is open. Normal
+concealment returns about a second after the prompt closes, or at once if the
+app is backgrounded. Until then, content is also visible in the iOS app
+switcher, so wrap only calls that actually show a system prompt.
+
+The exception covers only the guards on screen when the call starts. It ends as
+soon as one of them leaves or another one appears, and at the latest 60 seconds
+after the prompt starts, even if the call is still running.
+
 ## Configuration
 
 Common `init` options:

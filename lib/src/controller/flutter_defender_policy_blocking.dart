@@ -55,7 +55,9 @@ extension _FlutterDefenderPolicyBlocking on FlutterDefender {
       );
       return;
     }
-    if (_config.enableForegroundCheck && !_runtime.isForeground) {
+    if (_config.enableForegroundCheck &&
+        !_runtime.isForeground &&
+        !_runtime.systemPromptTrusted) {
       _showBlocking(
         FlutterDefenderMessageId.foregroundRequired,
         DefenderBlockingSource.foreground,

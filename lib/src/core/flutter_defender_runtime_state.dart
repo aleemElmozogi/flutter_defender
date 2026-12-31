@@ -45,6 +45,15 @@ class FlutterDefenderRuntimeState {
   bool pendingColdStartOtpPop = false;
   bool inactivePrivacyShieldActive = false;
   bool windowFocusConcealActive = false;
+
+  /// Number of trusted `runSystemPrompt` calls that have not completed.
+  int pendingSystemPrompts = 0;
+
+  /// Whether an app-requested system prompt currently explains a loss of
+  /// active state or window focus.
+  bool systemPromptTrusted = false;
+  Timer? systemPromptSettleTimer;
+  Timer? systemPromptDeadlineTimer;
   bool logoutTriggeredForCurrentBackground = false;
   int? pausedAtMs;
   Timer? temporaryBlockingTimer;
@@ -63,9 +72,13 @@ class FlutterDefenderRuntimeState {
   bool get shouldConcealGuardedContent =>
       !protectionReady ||
       pendingColdStartOtpPop ||
-      inactivePrivacyShieldActive ||
-      windowFocusConcealActive ||
+      (!systemPromptTrusted &&
+          (inactivePrivacyShieldActive || windowFocusConcealActive)) ||
       hasPersistentBlockingSource;
+
+  /// Whether the app is inactive, unfocused, or out of the foreground.
+  bool get isInterrupted =>
+      inactivePrivacyShieldActive || windowFocusConcealActive || !isForeground;
 
   void cancelTimers() {
     temporaryBlockingTimer?.cancel();
@@ -74,6 +87,12 @@ class FlutterDefenderRuntimeState {
 
   void reset() {
     cancelTimers();
+    systemPromptSettleTimer?.cancel();
+    systemPromptSettleTimer = null;
+    systemPromptDeadlineTimer?.cancel();
+    systemPromptDeadlineTimer = null;
+    pendingSystemPrompts = 0;
+    systemPromptTrusted = false;
     initialized = false;
     initInFlight = false;
     isForeground = true;

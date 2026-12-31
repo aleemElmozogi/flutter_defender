@@ -102,7 +102,10 @@ abstract class _FlutterDefenderGuardState<T extends StatefulWidget>
   bool get showsBlockingOverlay => true;
 
   void _requestGuard(bool wanted) {
-    _guardWanted = wanted;
+    if (_guardWanted != wanted) {
+      _guardWanted = wanted;
+      defender._handleGuardedScreenChanged();
+    }
     // A drain with nothing to do finishes synchronously, so starting one here
     // would leave its completed future in _guardSync and block later drains.
     if (_guardSync == null && _guardRegistered != _guardWanted) {
