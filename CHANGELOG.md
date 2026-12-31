@@ -9,7 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Added `FlutterDefender.runSystemPrompt(...)`. Wrap calls that show Face ID, Touch ID, or the Android fingerprint sheet so guarded content behind the prompt is not concealed or replaced by the blocking screen. Screenshot, recording, overlay, and device-risk protection stay active, and normal concealment returns once the prompt closes or the app is backgrounded.
+- Added `FlutterDefender.runSystemPrompt(...)`. Wrap calls that show Face ID, Touch ID, or the Android fingerprint sheet so guarded content behind the prompt is not concealed or replaced by the blocking screen. Screenshot, recording, overlay, and device-risk protection stay active. Normal concealment returns once the prompt closes, the app is backgrounded, the guards on screen change, or 60 seconds pass.
+
+### Fixed
+
+- iOS VoiceOver can reach the content of guarded screens again. The secure surface no longer reports itself as a single accessibility element.
 
 ## [0.8.0] - 2026-11-04
 
